@@ -2,8 +2,8 @@
 name: execution-application-documents
 description: 根据中国民事判决书整理并填写强制执行申请材料，准备普通及地区要素式执行申请书和配套表格（含法院提交材料清单、被告第三人信息表、地区专用退费/收款账户承诺书）。Use when the user asks to prepare execution application documents, 强制执行材料, 执行申请书, or fill the user's execution templates from a judgment; Guangzhou courts require both the regular and element-style applications.
 metadata:
-  version: "2026.11.23.1"
-  updated: "2026-11-23"
+  version: "2026.12.15.1"
+  updated: "2026-12-15"
   repository: "https://github.com/xiaoye0714/xiaoye-shenqing-zhixing-skill"
 ---
 
@@ -47,6 +47,12 @@ metadata:
 
 - 申请执行材料不另附利息计算表；利息项目、起算日、计算标准及暂计金额直接写入执行申请书对应请求项。
 - 多个计算段在同一请求项括号内分段列明，不另建附表。
+
+## 2026-12-15 用户最新口径
+
+- 普通执行申请书的金钱请求按本金／货款、一般债务利息、其他费用／财产保全费、迟延履行利息等项目分项列明。承担连带、补充等责任的被执行人并入对应付款请求，不再单列“承担连带清偿责任”请求项，也不重复写脱离判项的“各被执行人责任范围”等兜底表述。
+- 同一责任范围的多个被执行人可统称“N被执行人”；判项对不同被执行人限定不同责任范围的，仍须在相应请求中如实写明，不得因合并请求扩大责任主体或责任范围。
+- 每项请求先写本次确定的金额，再在括号内写明基数、起算日、计算标准、截止日和暂计金额。一般债务利息写“支付一般债务利息X元（……暂计至……为X元）”；迟延履行利息写“支付迟延履行期间的债务利息X元（……暂计至……为X元）”。
 
 ## 参考资料（按需读，不要全读）
 
