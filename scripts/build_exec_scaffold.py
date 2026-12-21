@@ -63,7 +63,7 @@ MOBILE = "<MOBILE_NUMBER>"
 # 主体类型：自然人申请执行人填下面两行；公司填 COMPANY 那组
 APPLICANT_ADDR = ""
 APPLICANT_ID = ""
-APPLICANT_MOBILE = ""                         # 申请执行人本人手机号：11 送达确认书当事人栏必填，不掌握就问用户
+APPLICANT_MOBILE = ""                         # 个案另指定的联系号码。11 表未指定时直接用 MOBILE，不追问。
 APPLICANT_POSTCODE = ""                       # 11 表当事人邮寄送达邮编
 APPLICANT_IS_COMPANY = True
 APPLICANT_IS_INDIVIDUAL_BUSINESS = False       # 个体工商户用负责人身份证明书
@@ -1085,7 +1085,7 @@ def build_11():
     put(cells[0][3], CAUSE)
     put(cells[2][2], APPLICANT)
     # 当事人电子送达必须填手机号＋身份号码并加下划线：自然人用身份证号，企业用统一社会信用代码。
-    applicant_econtact = MOBILE if APPLICANT_IS_COMPANY else APPLICANT_MOBILE
+    applicant_econtact = APPLICANT_MOBILE.strip() or MOBILE
     applicant_identity = APPLICANT_CODE if APPLICANT_IS_COMPANY else APPLICANT_ID
     if not applicant_identity.strip():
         raise ValueError("11表当事人身份号码为空：企业请补充 APPLICANT_CODE，自然人请补充 APPLICANT_ID")
@@ -1101,7 +1101,7 @@ def build_11():
          ("公民身份号码：", None, None), ("  " + applicant_identity + "  ", True, None)],
     ])
     put(cells[5][3], addr)
-    put(cells[6][3], (" " + APPLICANT_MOBILE + " ") if APPLICANT_MOBILE else "")
+    put(cells[6][3], " " + applicant_econtact + " ")
     if APPLICANT_POSTCODE.strip():
         put(cells[6][5], APPLICANT_POSTCODE.strip())
     put(cells[7][2], LAWYER)
