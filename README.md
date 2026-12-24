@@ -1,10 +1,12 @@
 # 小野的申请执行skill
 
-**当前版本：v2026.12.21.1**
+**当前版本：v2026.12.24.1**
 
 给 **Codex / ChatGPT Work** 用的 Agent Skill：读一份民事判决书，一次生成整套**申请强制执行材料**（Word）。
 
 > GitHub 仓库名不支持中文，仓库地址用拼音 `xiaoye-shenqing-zhixing-skill`；技能中文名即「小野的申请执行skill」。
+
+[模板索引](references/模板索引.md) · 公开版使用脱敏模板，生成后请逐项核对空白栏和占位符。
 
 ## 能做什么
 
@@ -30,7 +32,7 @@
 1. **Codex**（或支持 Agent Skills 的客户端）
 2. **Python 3.10+**：`python-docx`、`pdfplumber`、`pywin32`（Windows，调 WPS 导 PDF 复核）、`Pillow`
 3. **WPS Office**（Windows）：编辑 Word、导出 PDF；接入 **wps-office MCP** 可让 AI 直接读写导出（不接也能用脚本生成）
-4. **一套 .docx 模板**（需自备，清单见下）
+4. **一套 .docx 模板**（已随技能提供）
 5. 可选配套 skills：`case-filing-documents`（立案材料）、`resumption-of-execution`（恢复执行材料）
 
 ## 安装
@@ -46,9 +48,9 @@ git clone https://github.com/xiaoye0714/xiaoye-shenqing-zhixing-skill.git
 
 重启 Codex 即可。
 
-## 需要的模板（自备）
+## 内置模板
 
-在 `scripts/build_exec_scaffold.py` 顶部把 `TPL` 改成你的模板目录，并准备同名 `.docx`：
+默认从 `assets/templates/执行申请` 读取，主要文件如下。
 
 ```
 01执行申请书 .docx
@@ -58,11 +60,11 @@ git clone https://github.com/xiaoye0714/xiaoye-shenqing-zhixing-skill.git
 06收款帐户确认书（最好加上银行卡复印件）.docx
 07法院提交材料清单.docx
 08立案审批表.docx
-09示例律师事务所所函.docx
+09律师事务所所函.docx
 10被告（第三人）信息表.docx
 11诉讼文书送达地址确认书.docx
 12执行风险提示（南海才需要）.docx
-强制执行申请书（要素式·样本）.docx
+强制执行申请书（要素式）.docx
 广州法院材料材料/越秀区退费表.docx
 ```
 
@@ -102,4 +104,4 @@ python scripts/review_case.py "<案件文件夹>" 旧案关键词...
 
 ## 隐私与免责
 
-本仓库为**脱敏公开版**，不含客户信息、真实案号或律所个人资料；模板请使用你自己的空白版本。生成的文书仅供办案参考，格式以受案法院最新规定为准，不构成法律意见。
+本仓库为**脱敏公开版**，不含客户信息、真实案号或律所个人资料；使用前请核对模板及占位符。生成的文书仅供办案参考，格式以受案法院最新规定为准，不构成法律意见。

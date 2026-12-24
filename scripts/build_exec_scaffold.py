@@ -9,7 +9,7 @@
 
 约定：
 - 广州市法院、深圳市法院、佛山市禅城区人民法院自动生成要素式；其他地区用户明确要求时才把 WITH_ELEMENT 置 True；
-- 定位段落一律按内容锚点，不按下标（模板会被换成天枢/中挺那种已填样本）；
+- 定位段落一律按内容锚点，不按下标（模板会被换成示例甲/示例乙那种已填样本）；
 - 落款"申请执行人："必须完全匹配，不能用 startswith（会命中首部当事人行）；
 - 删多余的请求项段落从末尾往前删；
 - 写盘前用 open(path,'r+b') 试开目标文件，确认没被 WPS 占用。
@@ -29,8 +29,8 @@ from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
 
 # ================= 案件数据（只改这一块） =================
-TPL = r"<YOUR_TEMPLATE_DIR>"
-SKILL_DIR = r"<EXECUTION_SKILL_DIR>"
+SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TPL = os.path.join(SKILL_DIR, "assets", "templates", "执行申请")
 OUT = r"<CASE_DIR>"
 JUDGMENT = r"<JUDGMENT_PDF>"
 
@@ -53,10 +53,10 @@ ITEMS = [
 ]
 TOTAL = "0.00"
 
-LAWYER = "刘俊峰"
-ASSIST = "高凡竣"
-FIRM = "广东理航律师事务所"
-FIRM_ADDR = "佛山市南海区桂城京华广场五座37楼"
+LAWYER = "【主办律师】"
+ASSIST = "【协办律师】"
+FIRM = "【律师事务所】"
+FIRM_ADDR = "【律所地址】"
 FIRM_TEL = "<FIRM_TELEPHONE>"
 MOBILE = "<MOBILE_NUMBER>"
 
@@ -399,7 +399,7 @@ def load(name):
 def load_haizhu_account():
     candidates = [
         os.path.join(TPL, "海珠区材料", "退费申请及收款帐户承诺书(2).docx"),
-        r"<EXECUTION_SKILL_DIR>\assets\海珠区\退费申请及收款承诺书_空白官式.docx",
+        os.path.join(SKILL_DIR, "assets", "海珠区", "退费申请及收款承诺书_空白官式.docx"),
     ]
     for path in candidates:
         if os.path.isfile(path):
@@ -509,7 +509,7 @@ def split_def(blk):
         if "统一社会信用代码" in s:
             idno = s.replace("统一社会信用代码", "").strip("。 ")
     # 公司/个体户整段里“统一社会信用代码…；法定代表人：某某”连写时，会把法代一起带进
-    # 10 表的证件号格（2026-10-19 合喜案踩过），这里在第一个分隔符处截断。
+    # 10 表的证件号格（2026-10-19 某某案踩过），这里在第一个分隔符处截断。
     for sep in ("；", ";", "法定代表人"):
         idno = idno.split(sep)[0].strip("。；; ")
     return name, sex, birth, addr, idno
@@ -534,7 +534,7 @@ def build_01():
         set_segments(cur, [(blk, None, None)])
     set_segments(find_para(doc, lambda t: t.startswith("案由"), "案由"), [("案由：" + CAUSE, None, None)])
     # 注意：这两处要写"标题的下一段"（正文），不能写标题段本身，否则标题被正文顶掉、
-    # 模板样本里的旧正文（含旧案号、旧生效日）会留在文件里（2026-10-15 李翠案踩过）。
+    # 模板样本里的旧正文（含旧案号、旧生效日）会留在文件里（2026-10-15 某某案踩过）。
     allp = doc.paragraphs
     i = next(i for i, p in enumerate(allp) if p.text.strip() == "申请执行依据")
     set_segments(allp[i + 1], [(COURT_FULL + CASE_NO + DOC_TYPE + "。", None, None)])
@@ -549,7 +549,7 @@ def build_01():
     if not req_ps:
         raise AssertionError("模板缺少执行请求项段落")
     # 模板请求项数量可能少于本案：先增减请求项段落，再统一写文字。
-    # 不能直接在原段落上写 ITEMS，否则请求项多于模板时会覆盖暂合计行（2026-11-11 卓阳案踩过）。
+    # 不能直接在原段落上写 ITEMS，否则请求项多于模板时会覆盖暂合计行（2026-11-11 某某案踩过）。
     while len(req_ps) < len(ITEMS):
         new_el = copy.deepcopy(req_ps[-1]._p)
         req_ps[-1]._p.addnext(new_el)
@@ -610,7 +610,7 @@ def build_01():
 
 # ---------- 01 要素式（广州、深圳、禅城默认；其他地区用户要求时输出） ----------
 def build_01e():
-    doc = load("强制执行申请书（要素式·广州中挺诉肖照松、中山日美）.docx")
+    doc = load("强制执行申请书（要素式）.docx")
     t = doc.tables[0]
     rc = rows_of(t)
 
@@ -799,7 +799,7 @@ def build_02():
     set_segments(ps[6], [("受委托人：", None, True)])
     work_ps = [p for p in doc.paragraphs if p.text.strip().startswith("工作单位：")]
     assert len(work_ps) >= 2, "授权委托书缺少第二位受委托人的工作单位栏"
-    set_segments(work_ps[1], [("工作单位：广东理航律师事务所    职务：", None, None)])
+    set_segments(work_ps[1], [("工作单位：【律师事务所】    职务：", None, None)])
     phone_ps = [p for p in doc.paragraphs if p.text.strip().startswith("联系电话：")]
     assert len(phone_ps) >= 2, "授权委托书缺少第二位受委托人的联系电话栏"
     set_segments(phone_ps[1], [("联系电话：", None, None), (" " * 24, True, None)])
@@ -843,18 +843,18 @@ def build_04():
         p = find_para(doc, lambda t: "在我店担任" in t, "负责人姓名行")
         hit_name = hit_title = False
         for r in p.runs:
-            if "李家冬" in r.text:
-                r.text = r.text.replace("李家冬", APPLICANT_REP)
+            if "【姓名】" in r.text:
+                r.text = r.text.replace("【姓名】", APPLICANT_REP)
                 hit_name = True
-            if "总经理" in r.text:
-                r.text = r.text.replace("总经理", "经营者")
+            if "【职务】" in r.text:
+                r.text = r.text.replace("【职务】", "经营者")
                 hit_title = True
             r.text = r.text.replace("在我店担任", "在我厂担任").replace("我店", "我厂")
         assert hit_name and hit_title, "未找到负责人身份证明书样例字段"
-        comp = find_para(doc, lambda t: "钓鲜岛水产品经营部" in t, "负责人证明落款")
+        comp = find_para(doc, lambda t: "【经营主体】" in t, "负责人证明落款")
         for r in comp.runs:
-            if "钓鲜岛水产品经营部" in r.text:
-                r.text = r.text.replace("佛山市顺德区钓鲜岛水产品经营部", APPLICANT)
+            if "【经营主体】" in r.text:
+                r.text = r.text.replace("【经营主体】", APPLICANT)
                 break
         normalize(doc)
         save(doc, "04_负责人身份证明书_%s.docx" % APPLICANT)
@@ -869,8 +869,8 @@ def build_04():
     assert hit, "未找到姓名 run"
     title_hit = False
     for r in p.runs:
-        if "总经理" in r.text:
-            r.text = r.text.replace("总经理", APPLICANT_REP_TITLE)
+        if "【职务】" in r.text:
+            r.text = r.text.replace("【职务】", APPLICANT_REP_TITLE)
             title_hit = True
     assert title_hit, "未找到法定代表人职务 run"
     comp = find_para(doc, lambda t: "年" in t and "月" in t and "日" in t, "落款行")
@@ -988,7 +988,7 @@ def build_07():
 
 # ---------- 08 立案审批表 ----------
 def build_08():
-    doc = load("08立案审批表(给琼姐盖章的时候写，上传企业微信附件).docx")
+    doc = load("08立案审批表.docx")
     t = doc.tables[0]
     cells = rows_of(t)
     fb = cell_rpr(cells[3][0])
@@ -1011,7 +1011,7 @@ def build_08():
 
 # ---------- 09 所函 ----------
 def build_09():
-    doc = load("09广东理航律师事务所所函.docx")
+    doc = load("09律师事务所所函.docx")
     ps = doc.paragraphs
     set_segments(ps[2], [(COURT_SHORT + "：", None, None)])
     set_segments(ps[3], [
@@ -1025,7 +1025,7 @@ def build_09():
     ])
     set_segments(ps[8], [("年\u3000\u3000月\u3000\u3000日", None, None)])
     normalize(doc)
-    save(doc, "09_广东理航律师事务所所函_%s.docx" % APPLICANT)
+    save(doc, "09_【律师事务所】所函_%s.docx" % APPLICANT)
 
 
 # ---------- 10 被告（第三人）信息表 ----------

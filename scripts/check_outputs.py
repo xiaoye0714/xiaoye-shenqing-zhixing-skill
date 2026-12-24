@@ -24,8 +24,8 @@ try:  # 避免 PowerShell 控制台按 GBK 输出导致中文乱码
 except Exception:
     pass
 
-TEMPLATES = Path(r"<YOUR_TEMPLATE_DIR>")
-ELEMENT_TPL = TEMPLATES / "强制执行申请书（要素式·广州中挺诉肖照松、中山日美）.docx"
+TEMPLATES = Path(__file__).resolve().parents[1] / "assets" / "templates" / "执行申请"
+ELEMENT_TPL = TEMPLATES / "强制执行申请书（要素式）.docx"
 # 法院制式表格自带的中性色（231F20，肉眼等同黑字）不算“非黑字”
 OK_COLORS = (None, "000000", "auto", "231F20", "231f20")
 # 半角括号也要认：模板样本里常见 "(2025) 粤 0605 民初 45647 号" 这种写法
