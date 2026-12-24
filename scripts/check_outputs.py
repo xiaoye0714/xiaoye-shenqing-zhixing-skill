@@ -32,6 +32,18 @@ OK_COLORS = (None, "000000", "auto", "231F20", "231f20")
 CASE_NO = re.compile(r"[（(]20\d\d[)）][^号]{0,24}号")
 
 
+def is_szzy_clue(path):
+    return path.name.startswith("10_") and "原告（申请人）提供第三人送达地址线索书" in path.name
+
+
+def is_szzy_service(path):
+    return (
+        path.name.startswith("11_")
+        and "诉讼文书（电子）送达地址确认书" in path.name
+        and any(x in path.name for x in ("法人版", "法人、其他组织版", "自然人版"))
+    )
+
+
 def runs_of(doc):
     for p in doc.paragraphs:
         for r in p.runs:
@@ -101,6 +113,101 @@ def missing_font_texts(path):
     return out
 
 
+def unique_row_cells(row):
+    seen, out = [], []
+    for c in row.cells:
+        if any(c._tc is x._tc for x in seen):
+            continue
+        seen.append(c)
+        out.append(c)
+    return out
+
+
+def check_szzy_clue(d, msgs):
+    if not d.tables:
+        msgs.append("深圳中院10表缺少表格")
+        return
+    rc = [unique_row_cells(row) for row in d.tables[0].rows]
+    if len(rc) < 12:
+        msgs.append("深圳中院10表结构不完整")
+        return
+    if "原告（申请人）提供第三人送达地址线索书" not in "\n".join(p.text for p in d.paragraphs):
+        msgs.append("深圳中院10表标题不正确")
+    if not rc[0][1].text.strip():
+        msgs.append("深圳中院10表案号为空")
+    if not rc[0][3].text.strip():
+        msgs.append("深圳中院10表案由为空")
+    if not rc[1][1].text.strip():
+        msgs.append("深圳中院10表申请人为空")
+    company_fields = (
+        ("名称", rc[6][3]),
+        ("统一社会信用代码", rc[6][5]),
+        ("法定代表人", rc[7][3]),
+        ("住所地", rc[8][3]),
+    )
+    natural_fields = (
+        ("姓名", rc[2][3]),
+        ("身份证号码", rc[2][5]),
+        ("户籍所在地", rc[3][3]),
+    )
+    natural_filled = all(cell.text.strip() for _, cell in natural_fields)
+    company_filled = all(cell.text.strip() for _, cell in company_fields)
+    if not natural_filled and not company_filled:
+        natural_any = any(cell.text.strip() for _, cell in natural_fields)
+        company_any = any(cell.text.strip() for _, cell in company_fields)
+        if natural_any and not natural_filled:
+            msgs.append("深圳中院10表自然人第三人字段不完整")
+        elif company_any and not company_filled:
+            msgs.append("深圳中院10表法人或其他组织第三人字段不完整")
+        else:
+            msgs.append("深圳中院10表未填写第三人信息")
+    if company_filled and re.search(r"[0-9A-Z]{18}[。；;]$", rc[6][5].text.strip()):
+        msgs.append("深圳中院10表统一社会信用代码后残留标点")
+
+
+def check_szzy_service(d, msgs):
+    chunks = [p.text for p in d.paragraphs]
+    for table in d.tables:
+        for row in table.rows:
+            chunks.extend(c.text for c in unique_row_cells(row))
+    all_text = "\n".join(chunks)
+    if "广东省深圳市中级人民法院" not in all_text:
+        msgs.append("深圳中院11表抬头法院不正确")
+    if "适用于深圳市两级法院" not in all_text:
+        msgs.append("深圳中院11表缺少深圳市两级法院适用范围")
+    if all_text.count("☑短信送达") < 2:
+        msgs.append("深圳中院11表当事人或诉讼文书代收人未勾选短信送达")
+    if "☑执行" not in all_text:
+        msgs.append("深圳中院11表未勾选执行阶段授权")
+    if len(d.tables) < 2:
+        msgs.append("深圳中院11表缺少告知事项页")
+        return
+    rc = [unique_row_cells(row) for row in d.tables[0].rows]
+    if len(rc) < 12:
+        msgs.append("深圳中院11表结构不完整")
+        return
+    if not rc[0][1].text.strip():
+        msgs.append("深圳中院11表案由为空")
+    if not rc[0][3].text.strip():
+        msgs.append("深圳中院11表案号为空")
+    if not rc[1][2].text.strip():
+        msgs.append("深圳中院11表当事人名称为空")
+    if not rc[1][4].text.strip():
+        msgs.append("深圳中院11表当事人证件号码或统一社会信用代码为空")
+    if not rc[3][2].text.strip().startswith("□微法院") or "☑短信送达" not in rc[3][2].text:
+        msgs.append("深圳中院11表当事人电子送达方式缺失")
+    if not rc[3][4].text.strip():
+        msgs.append("深圳中院11表当事人电子送达地址为空")
+    if not rc[5][2].text.strip():
+        msgs.append("深圳中院11表当事人邮寄送达地址为空")
+    if not rc[6][2].text.strip():
+        msgs.append("深圳中院11表诉讼文书代收人姓名为空")
+    if not rc[7][2].text.strip() or not rc[7][4].text.strip():
+        msgs.append("深圳中院11表诉讼文书代收人证件信息不完整")
+    if "☑短信送达" not in rc[8][2].text:
+        msgs.append("深圳中院11表诉讼文书代收人未勾选短信送达")
+
+
 def check(path, avoid):
     d = Document(path)
     msgs = []
@@ -110,7 +217,9 @@ def check(path, avoid):
         prefix = path.name[:2]
         # 要素式申请书对阵要素式模板；其余按文件名前缀找同名模板
         tpl = [ELEMENT_TPL] if "要素式" in path.name else sorted(TEMPLATES.glob(prefix + "*.docx"))
-        if not tpl:
+        if is_szzy_clue(path) or is_szzy_service(path):
+            notes.append(f"提示：缺字体字号 {missing} 处，均为深圳中院专版表格原有")
+        elif not tpl:
             msgs.append(f"缺字体字号 {missing} 处（未找到对应模板，无法比对）")
         else:
             mine = missing_font_texts(path)
@@ -200,7 +309,10 @@ def check(path, avoid):
                     f"05户名两侧空格应为{expected}个，当前为{lead}/{trail}个"
                 )
 
-    if path.name.startswith("11_"):
+    if is_szzy_service(path):
+        check_szzy_service(d, msgs)
+
+    if path.name.startswith("11_") and not is_szzy_service(path):
         t = d.tables[0]
         rc = [row_cells(row) for row in t.rows]
         if not rc[0][1].text.strip():
@@ -243,7 +355,10 @@ def check(path, avoid):
             msgs.append("11表诉讼代理人微信送达应保持未勾选")
         check_econtact(9, "诉讼代理人", require_identity=True, require_online=True)
 
-    if path.name.startswith("10_"):
+    if is_szzy_clue(path):
+        check_szzy_clue(d, msgs)
+
+    if path.name.startswith("10_") and not is_szzy_clue(path):
         for table in d.tables:
             for row in table.rows:
                 for cell in row.cells:

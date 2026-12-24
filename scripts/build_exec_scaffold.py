@@ -73,6 +73,7 @@ APPLICANT_REP_TITLE = "总经理"
 APPLICANT_COMPANY_TYPE = ""                   # 如“有限责任公司”
 APPLICANT_ACCOUNT = ""                        # 海珠退费承诺书：收款账号，不掌握留空
 APPLICANT_BANK = ""                           # 海珠退费承诺书：开户行，必须具体到支行
+EXECUTION_BASIS = ""                          # 仲裁裁决等特殊依据可整体填写，如“某仲裁委员会（年份）……《裁决书》”
 LAWYER_POSTCODE = ""                          # 11 表诉讼代理人邮寄送达邮编
 DEFS_ARE_COMPANIES = [False]                  # 与 DEF_BLOCKS 一一对应
 DEFENDANT_COMPANY_TYPES = []                  # 与 DEF_BLOCKS 中的公司被执行人对应，如“有限责任公司”
@@ -84,6 +85,7 @@ ACCOUNT = "收款书"                            # "收款书" / "越秀退费�
 WITH_ELEMENT = False                          # 其他地区手动开启要素式；广州、深圳、禅城自动开启
 IS_GUANGZHOU = "广州市" in COURT_FULL
 IS_SHENZHEN = "深圳市" in COURT_FULL
+IS_SZZY = "深圳市中级人民法院" in COURT_FULL
 IS_CHANCHENG = "佛山市禅城区人民法院" in COURT_FULL
 DOC_DATE = ""                                 # 海珠填实际网上申请日期，如 "2026年10月25日"；普通案件留空
 REFUND_TOTAL = ""                             # 海珠退费承诺书必填：可退诉讼费合计（只填数值）
@@ -222,6 +224,27 @@ def style_fallback(p):
     return got
 
 
+def ensure_default_font(run_el, size_pt=10):
+    r_pr = run_el.find(qn("w:rPr"))
+    if r_pr is None:
+        r_pr = OxmlElement("w:rPr")
+        run_el.insert(0, r_pr)
+    if r_pr.find(qn("w:rFonts")) is None:
+        rf = OxmlElement("w:rFonts")
+        rf.set(qn("w:eastAsia"), "宋体")
+        rf.set(qn("w:ascii"), "Times New Roman")
+        rf.set(qn("w:hAnsi"), "Times New Roman")
+        r_pr.insert(0, rf)
+    if r_pr.find(qn("w:sz")) is None:
+        sz = OxmlElement("w:sz")
+        sz.set(qn("w:val"), str(int(size_pt * 2)))
+        r_pr.append(sz)
+    if r_pr.find(qn("w:szCs")) is None:
+        sz_cs = OxmlElement("w:szCs")
+        sz_cs.set(qn("w:val"), str(int(size_pt * 2)))
+        r_pr.append(sz_cs)
+
+
 def fill_style_font(run_el, p):
     rPr = run_el.find(qn("w:rPr"))
     fb = style_fallback(p)
@@ -246,7 +269,7 @@ def rows_of(t):
     for row in t.rows:
         seen, lst = [], []
         for c in row.cells:
-            if id(c._tc) in [id(x._tc) for x in seen]:
+            if any(c._tc is x._tc for x in seen):
                 continue
             seen.append(c)
             lst.append(c)
@@ -270,7 +293,8 @@ def set_cell(cell, text, donor=None):
         extra._p.getparent().remove(extra._p)
     runs = p._p.findall(qn("w:r"))
     if runs:
-        tmpl_rpr = copy.deepcopy(runs[0].find(qn("w:rPr")))
+        found = runs[0].find(qn("w:rPr"))
+        tmpl_rpr = copy.deepcopy(found) if found is not None else None
         for r in runs:
             p._p.remove(r)
     else:
@@ -280,6 +304,7 @@ def set_cell(cell, text, donor=None):
     set_color(r)
     kill_hl(r)
     fill_style_font(r, p)
+    ensure_default_font(r)
     t = OxmlElement("w:t")
     t.set(qn("xml:space"), "preserve")
     t.text = text
@@ -292,7 +317,8 @@ def put_lines(cell, lines):
     for extra in cell.paragraphs[1:]:
         extra._p.getparent().remove(extra._p)
     runs = p._p.findall(qn("w:r"))
-    tmpl = copy.deepcopy(runs[0].find(qn("w:rPr")))
+    found = runs[0].find(qn("w:rPr"))
+    tmpl = copy.deepcopy(found) if found is not None else OxmlElement("w:rPr")
     for r in runs:
         p._p.remove(r)
     for i, line in enumerate(lines):
@@ -305,6 +331,7 @@ def put_lines(cell, lines):
         r.append(copy.deepcopy(tmpl))
         set_color(r)
         kill_hl(r)
+        ensure_default_font(r)
         tx = OxmlElement("w:t")
         tx.set(qn("xml:space"), "preserve")
         tx.text = line
@@ -320,7 +347,8 @@ def put_rich_lines(cell, lines):
     runs = p._p.findall(qn("w:r"))
     assert runs, "空单元格无法取得字体模板: %r" % cell.text
     template_run = copy.deepcopy(runs[0])
-    tmpl_rpr = copy.deepcopy(runs[0].find(qn("w:rPr")))
+    found = runs[0].find(qn("w:rPr"))
+    tmpl_rpr = copy.deepcopy(found) if found is not None else OxmlElement("w:rPr")
     for r in runs:
         p._p.remove(r)
     for i, line in enumerate(lines):
@@ -393,6 +421,14 @@ def money_text(value):
 
 def load(name):
     with open(os.path.join(TPL, name), "rb") as f:
+        return Document(io.BytesIO(f.read()))
+
+
+SZZY_TPL = os.path.join(TPL, "深圳中院")
+
+
+def load_szzy(name):
+    with open(os.path.join(SZZY_TPL, name), "rb") as f:
         return Document(io.BytesIO(f.read()))
 
 
@@ -884,7 +920,32 @@ def build_04():
 
 
 # ---------- 05 账户书（默认收款书；越秀退费书；海珠区专用退费承诺书） ----------
+def execution_basis_text():
+    return EXECUTION_BASIS.strip() or (COURT_FULL + CASE_NO + DOC_TYPE)
+
+
+def build_05_szzy():
+    doc = load_szzy("深圳中院-收取执行案款账户确认书.docx")
+    ps = doc.paragraphs
+    party = "本单位" if APPLICANT_IS_COMPANY else "本人"
+    set_segments(ps[3], [("由于被执行人" + defendant_names(), None, None)])
+    set_segments(ps[4], [("没有履行已经发生法律效力的" + execution_basis_text(), None, None)])
+    set_segments(ps[5], [(
+        "确定的义务，" + party + "已向贵院申请强制执行，现特向贵院申请将执行案款直接转入"
+        + party + "名下的以下账户：", None, None
+    )])
+    set_segments(ps[6], [("户名：" + APPLICANT, None, None)])
+    set_segments(ps[7], [("开户行：" + APPLICANT_BANK, None, None)])
+    set_segments(ps[8], [("账号：" + APPLICANT_ACCOUNT, None, None)])
+    set_segments(ps[14], [("申请执行人：" + APPLICANT + "（盖章）", None, None)])
+    normalize(doc)
+    save(doc, "05_收取执行案款账户确认书_%s.docx" % APPLICANT)
+
+
 def build_05():
+    if IS_SZZY:
+        build_05_szzy()
+        return
     if ACCOUNT == "海珠退费承诺书":
         if "海珠" not in COURT_FULL:
             raise ValueError("海珠专用退费承诺书只能用于广州市海珠区人民法院")
@@ -979,6 +1040,13 @@ def build_07():
     t = doc.tables[0]
     rc = rows_of(t)
     set_cell(rc[2][1], COURT_FULL + CASE_NO + DOC_TYPE, cell_rpr(rc[2][1]))
+    if IS_SZZY:
+        set_cell(rc[4][1], "收取执行案款账户确认书", cell_rpr(rc[4][1]))
+        set_cell(
+            rc[5][1],
+            "诉讼文书（电子）送达地址确认书、原告（申请人）提供第三人送达地址线索书",
+            cell_rpr(rc[5][1]),
+        )
     for row in list(t.rows):
         if not RISK_NOTICE and row.cells[1].text.strip() == "风险提示书":
             row._tr.getparent().remove(row._tr)
@@ -1029,7 +1097,43 @@ def build_09():
 
 
 # ---------- 10 被告（第三人）信息表 ----------
+def _official_rep(block):
+    m = re.search(r"法定代表人(?:/负责人)?[:：]\s*([^，。；;\s]+)", block)
+    return m.group(1).strip() if m else ""
+
+
+def build_szzy_10():
+    total = len(DEF_BLOCKS)
+    for idx, (blk, is_company) in enumerate(zip(DEF_BLOCKS, DEFS_ARE_COMPANIES), 1):
+        doc = load_szzy("深圳中院-原告（申请人）提供第三人送达地址线索书.docx")
+        rc = rows_of(doc.tables[0])
+        donor = cell_rpr(rc[0][0])
+        name, sex, birth, addr, idno = split_def(blk)
+        set_cell(rc[0][1], CASE_NO, donor)
+        set_cell(rc[0][3], CAUSE, donor)
+        set_cell(rc[1][1], APPLICANT, donor)
+        if is_company:
+            rep = _official_rep(blk)
+            if not rep:
+                raise ValueError("深圳中院10表单位第三人缺少法定代表人：" + name)
+            set_cell(rc[6][3], name, donor)
+            set_cell(rc[6][5], idno, donor)
+            set_cell(rc[7][3], rep, donor)
+            set_cell(rc[8][3], addr, donor)
+            set_cell(rc[8][5], addr, donor)
+        else:
+            set_cell(rc[2][3], name, donor)
+            set_cell(rc[2][5], idno, donor)
+            set_cell(rc[3][3], addr, donor)
+        normalize(doc)
+        suffix = "" if total == 1 else "_第三人%d" % idx
+        save(doc, "10_原告（申请人）提供第三人送达地址线索书_%s%s.docx" % (APPLICANT, suffix))
+
+
 def build_10():
+    if IS_SZZY:
+        build_szzy_10()
+        return
     doc = load("10被告（第三人）信息表.docx")
     set_segments(doc.paragraphs[0], [(COURT_SHORT, None, True)])
     t = doc.tables[0]
@@ -1066,7 +1170,96 @@ def build_10():
 
 
 # ---------- 11 诉讼文书送达地址确认书 ----------
+def applicant_address():
+    addr = APPLICANT_ADDR
+    if APPLICANT_IS_COMPANY:
+        for s in APPLICANT_BLOCK.split("，"):
+            if s.startswith("住所地") or s.startswith("申请执行人：") and "住所地" in s:
+                addr = s.split("住所地")[-1].lstrip("：: ")
+    return addr.strip()
+
+
+def _put_cell_text(cell, text):
+    set_cell(cell, text, cell_rpr(cell))
+
+
+def _put_service_choices(cell):
+    put_lines(cell, [
+        "□微法院（需提供身份证号）  ",
+        "□邮箱送达☑短信送达",
+        "（可以勾选多种方式）",
+    ])
+
+
+def build_szzy_11():
+    econtact = APPLICANT_MOBILE.strip() or MOBILE
+    addr = applicant_address()
+    if APPLICANT_IS_COMPANY:
+        if not APPLICANT_CODE.strip():
+            raise ValueError("深圳中院11表法人版缺少 APPLICANT_CODE")
+        doc = load_szzy("深圳中院-诉讼文书（电子）送达地址确认书（法人、其他组织版）.docx")
+        rc = rows_of(doc.tables[0])
+        _put_cell_text(rc[0][1], CAUSE)
+        _put_cell_text(rc[0][3], CASE_NO)
+        _put_cell_text(rc[1][2], APPLICANT)
+        _put_cell_text(rc[1][4], APPLICANT_CODE)
+        _put_cell_text(rc[2][2], APPLICANT_REP + "，" + APPLICANT_REP_TITLE)
+        _put_service_choices(rc[3][2])
+        _put_cell_text(rc[3][4], econtact)
+        _put_service_choices(rc[4][2])
+        _put_cell_text(rc[4][4], econtact)
+        _put_cell_text(rc[5][2], addr)
+        _put_cell_text(rc[6][2], LAWYER)
+        _put_cell_text(rc[6][4], "委托代理人")
+        _put_cell_text(rc[7][2], "居民身份证")
+        _put_cell_text(rc[7][4], "<ID_NUMBER>")
+        _put_service_choices(rc[8][2])
+        _put_cell_text(rc[8][4], MOBILE)
+        _put_service_choices(rc[9][2])
+        _put_cell_text(rc[9][4], MOBILE)
+        put_lines(rc[10][2], [
+            "□诉前（审前）调解、一审、二审、申诉、再审、执行等各诉讼阶段（全选）",
+            "□诉前（审前）调解□一审□二审□申诉、再审☑执行（可以单项或多项勾选）",
+        ])
+        _put_cell_text(rc[11][2], FIRM_ADDR)
+        normalize(doc)
+        save(doc, "11_诉讼文书（电子）送达地址确认书（法人版）_%s.docx" % APPLICANT)
+        return
+
+    if not APPLICANT_ID.strip():
+        raise ValueError("深圳中院11表自然人版缺少 APPLICANT_ID")
+    doc = load_szzy("深圳中院-诉讼文书（电子）送达地址确认书（自然人版）.docx")
+    rc = rows_of(doc.tables[0])
+    _put_cell_text(rc[0][1], CAUSE)
+    _put_cell_text(rc[0][3], CASE_NO)
+    _put_cell_text(rc[1][2], APPLICANT)
+    _put_cell_text(rc[1][4], APPLICANT_ID)
+    _put_service_choices(rc[2][2])
+    _put_cell_text(rc[2][4], econtact)
+    _put_service_choices(rc[3][2])
+    _put_cell_text(rc[3][4], econtact)
+    _put_cell_text(rc[4][2], addr)
+    _put_cell_text(rc[5][2], LAWYER)
+    _put_cell_text(rc[5][4], "委托代理人")
+    _put_cell_text(rc[6][2], "居民身份证")
+    _put_cell_text(rc[6][4], "<ID_NUMBER>")
+    _put_service_choices(rc[7][2])
+    _put_cell_text(rc[7][4], MOBILE)
+    _put_service_choices(rc[8][2])
+    _put_cell_text(rc[8][4], MOBILE)
+    put_lines(rc[9][2], [
+        "□诉前（审前）调解、一审、二审、申诉、再审、执行等各诉讼阶段（全选）",
+        "□诉前（审前）调解□一审□二审□申诉、再审☑执行（可以单项或多项勾选）",
+    ])
+    _put_cell_text(rc[10][2], FIRM_ADDR)
+    normalize(doc)
+    save(doc, "11_诉讼文书（电子）送达地址确认书（自然人版）_%s.docx" % APPLICANT)
+
+
 def build_11():
+    if IS_SZZY:
+        build_szzy_11()
+        return
     doc = load("11诉讼文书送达地址确认书.docx")
     set_segments(doc.paragraphs[0], [(COURT_SHORT, None, True)])
     t = doc.tables[0]
@@ -1135,6 +1328,12 @@ def build_12():
     save(doc, "12_南海区执行风险提示_%s.docx" % APPLICANT)
 
 
+def build_szzy_12():
+    doc = load_szzy("深圳中院-诚信诉讼承诺书（诉讼代理人版）.docx")
+    normalize(doc)
+    save(doc, "12_诚信诉讼承诺书（诉讼代理人版）_%s.docx" % APPLICANT)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     target = os.path.join(OUT, os.path.basename(JUDGMENT))
@@ -1144,7 +1343,9 @@ if __name__ == "__main__":
     todo = [build_01, build_02, build_03, build_05, build_07, build_08, build_09, build_10, build_11]
     if APPLICANT_IS_COMPANY:
         todo.insert(2, build_04)
-    if RISK_NOTICE:
+    if IS_SZZY:
+        todo.append(build_szzy_12)
+    if RISK_NOTICE and not IS_SZZY:
         todo.append(build_12)
     if WITH_ELEMENT or IS_GUANGZHOU or IS_SHENZHEN or IS_CHANCHENG:
         todo.insert(1, build_01e)
